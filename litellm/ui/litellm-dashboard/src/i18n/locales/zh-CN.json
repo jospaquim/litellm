@@ -8743,6 +8743,7 @@
       "items": {
         "home": "首页",
         "virtualKeys": "虚拟密钥",
+        "myUsage": "Mi consumo",
         "modelsAndEndpoints": "模型管理",
         "agentic": "智能体应用",
         "agents": "智能体",

@@ -8743,6 +8743,7 @@
       "items": {
         "home": "Home",
         "virtualKeys": "Virtual Keys",
+        "myUsage": "Mi consumo",
         "modelsAndEndpoints": "Model Management",
         "agentic": "Agentic",
         "agents": "Agents",
