@@ -45,6 +45,7 @@ import {
   FileText,
   FlaskConical,
   Folder,
+  Gauge,
   HeartPulse,
   House,
   KeyRound,
@@ -265,6 +266,7 @@ const menuGroups: MenuGroup[] = [
     items: [
       { key: "home", page: "home", label: "shell.nav.items.home", icon: <House {...ICON} /> },
       { key: "api-keys", page: "api-keys", label: "shell.nav.items.virtualKeys", icon: <KeyRound {...ICON} /> },
+      { key: "my-usage", page: "my-usage", label: "shell.nav.items.myUsage", icon: <Gauge {...ICON} /> },
       {
         key: "llm-playground",
         page: "llm-playground",

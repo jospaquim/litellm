@@ -8725,6 +8725,7 @@
       "items": {
         "home": "Home",
         "virtualKeys": "Virtual Keys",
+        "myUsage": "Mi consumo",
         "playground": "Playground",
         "modelsAndEndpoints": "Model Management",
         "agentic": "Agentic",
