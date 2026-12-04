@@ -17,7 +17,10 @@ import { cn } from "@/lib/cva.config";
 // "Alta velocidad" del team en el ciclo (del 9 al 9) y millones de tokens por modelo. Nunca se muestran cifras del tope.
 
 const fmt = (n: number): string => n.toLocaleString("es-PE", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
-const fmtM = (n: number): string => (n > 0 && n < 0.01 ? `< ${fmt(0.01)}` : fmt(n));
+// El backend puede mandar valores raros (undefined, NaN, negativos): se normalizan para que el render nunca lance ni muestre "NaN".
+const safe = (n: unknown): number => (typeof n === "number" && Number.isFinite(n) && n > 0 ? n : 0);
+// Solo se listan modelos con consumo > 0; el backend redondea a 3 decimales, así que un consumo mínimo llega como 0: se dice "< 0,01".
+const fmtM = (n: unknown): string => (safe(n) < 0.01 ? `< ${fmt(0.01)}` : fmt(safe(n)));
 
 const day = (iso: string): string =>
   new Date(`${iso}T00:00:00`).toLocaleDateString("es-PE", { day: "numeric", month: "long", year: "numeric" });
@@ -57,8 +60,9 @@ const errorMessage = (error: unknown): string => {
 function TeamCard({ team }: { team: TeamQuota }) {
   // Sin límite definido no hay porcentaje que mostrar: se dice con texto en vez de una barra vacía.
   const hasLimit = team.has_limit;
-  const st = stateOf(team.percent_used);
-  const pct = Math.min(team.percent_used, 100);
+  const percent = safe(team.percent_used);
+  const st = stateOf(percent);
+  const pct = Math.min(percent, 100);
   return (
     <Card size="sm">
       <CardHeader>
@@ -66,7 +70,7 @@ function TeamCard({ team }: { team: TeamQuota }) {
           <CardTitle>Alta velocidad del ciclo</CardTitle>
           {hasLimit && (
             <Badge variant={st.badge} className={st.badgeClass}>
-              {st.label} · {team.percent_used.toLocaleString("es-PE")} %
+              {st.label} · {percent.toLocaleString("es-PE")} %
             </Badge>
           )}
         </div>
@@ -85,9 +89,9 @@ function TeamCard({ team }: { team: TeamQuota }) {
               <div className={cn("h-full", st.bar)} style={{ width: `${pct}%` }} />
             </div>
             <p className="text-sm text-muted-foreground">
-              {team.percent_used >= 100
+              {percent >= 100
                 ? `Tu alta velocidad se agotó. Se renueva el ${day(team.resets_on)}.`
-                : `Llevas el ${team.percent_used.toLocaleString("es-PE")} % de tu alta velocidad de este ciclo.`}
+                : `Llevas el ${percent.toLocaleString("es-PE")} % de tu alta velocidad de este ciclo.`}
             </p>
           </>
         ) : (
@@ -101,7 +105,7 @@ function TeamCard({ team }: { team: TeamQuota }) {
 }
 
 function ModelRow({ m, total }: { m: ModelTokens; total: number }) {
-  const share = total > 0 ? Math.min((m.tokens_millions * 100) / total, 100) : 0;   // solo el largo de la barra: no se muestra
+  const share = total > 0 ? Math.min((safe(m.tokens_millions) * 100) / total, 100) : 0;   // solo el largo de la barra: no se muestra
   return (
     <li className="space-y-1">
       <div className="flex items-baseline justify-between gap-2 text-sm">
@@ -171,7 +175,7 @@ export default function MyUsagePage() {
             {team.models.length > 0 && (
               <ul aria-label="Consumo por modelo" className="space-y-3">
                 {team.models.map((m) => (
-                  <ModelRow key={m.model} m={m} total={team.models.reduce((s, x) => s + x.tokens_millions, 0)} />
+                  <ModelRow key={m.model} m={m} total={team.models.reduce((s, x) => s + safe(x.tokens_millions), 0)} />
                 ))}
               </ul>
             )}
