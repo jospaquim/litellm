@@ -5,13 +5,13 @@ import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { apiClient } from "@/components/networking";
 import { ApiError } from "@/lib/http/client";
 
-// Consumo de créditos del usuario: lee GET /quota/me del proxy (endpoint propio del backend).
-// Desde nov-2026 el tope es UN saldo de créditos por team (no tokens por modelo): ver quota.py, `report()`.
+// Consumo del usuario: lee GET /quota/me del proxy (endpoint propio del backend, quota.py `report()`).
+// Solo porcentaje de la "alta velocidad" del team y millones de tokens por modelo: el backend NO envía el tope ni cifras
+// de créditos a propósito (decisión del dueño), así que esta página no puede mostrarlos.
 
-export interface ModelCredits {
+export interface ModelTokens {
   model: string;
-  credits_used: number;
-  share_percent: number;
+  tokens_millions: number;
 }
 
 export interface TeamQuota {
@@ -19,11 +19,9 @@ export interface TeamQuota {
   team_alias?: string | null;
   period_start: string;
   resets_on: string;
-  credits_used: number;
-  credits_limit: number;
-  credits_remaining: number;
+  has_limit: boolean;
   percent_used: number;
-  models: ModelCredits[];
+  models: ModelTokens[];
 }
 
 export interface MyUsageResponse {
