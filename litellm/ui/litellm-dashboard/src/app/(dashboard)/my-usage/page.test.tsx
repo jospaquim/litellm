@@ -34,7 +34,7 @@ describe("MyUsagePage", () => {
     vi.mocked(useAuthorized).mockReturnValue(session() as never);
   });
 
-  it("consulta /quota/me con la sesión y muestra el porcentaje y los millones de tokens por modelo", async () => {
+  it("queries /quota/me with the session and shows the percentage and millions of tokens per model", async () => {
     vi.mocked(apiClient.get).mockResolvedValue({ teams: [team()] });
     renderWithProviders(<MyUsagePage />);
 
@@ -49,40 +49,72 @@ describe("MyUsagePage", () => {
     expect(screen.getAllByRole("meter")).toHaveLength(2);
   });
 
-  it("nunca habla de créditos, puntos ni del tope", async () => {
+  it("never leaks credits, points, the cap or provider names, in text or in attributes", async () => {
     vi.mocked(apiClient.get).mockResolvedValue({ teams: [team()] });
     const { container } = renderWithProviders(<MyUsagePage />);
     await screen.findByText("Equipo Demo");
-    expect(container.textContent ?? "").not.toMatch(/crédit|punto|tope|testing|\b600\b|1\.?200/i);
+    const visible = [container.textContent ?? ""];
+    // Recorrer el DOM es la única forma de revisar TODOS los atributos (aria-label, title…), que Testing Library no expone en bloque.
+    // eslint-disable-next-line testing-library/no-container, testing-library/no-node-access
+    container.querySelectorAll("*").forEach((el) => {
+      for (const a of Array.from(el.attributes)) if (a.name !== "class" && a.name !== "style") visible.push(a.value);
+    });
+    expect(visible.join(" ")).not.toMatch(/crédit|credit|punto|tope|testing|verboo|server|\bnan\b|\b600\b|1\.?200/i);
   });
 
-  it("al llegar al 100 % dice velocidad normal, no error", async () => {
+  it("says normal speed at 100 %, not an error", async () => {
     vi.mocked(apiClient.get).mockResolvedValue({ teams: [team({ percent_used: 100 })] });
     renderWithProviders(<MyUsagePage />);
     expect(await screen.findByText(/Velocidad normal · 100 %/)).toBeInTheDocument();
     expect(screen.getByText(/Tu alta velocidad se agotó/)).toBeInTheDocument();
   });
 
-  it("dice 'Alta velocidad' con poco consumo", async () => {
+  it("says high speed with low usage", async () => {
     vi.mocked(apiClient.get).mockResolvedValue({ teams: [team({ percent_used: 5 })] });
     renderWithProviders(<MyUsagePage />);
     expect(await screen.findByText(/Alta velocidad · 5 %/)).toBeInTheDocument();
   });
 
-  it("sin límite lo dice con texto y no dibuja la barra", async () => {
+  it("with no limit it says so in text and draws no bar", async () => {
     vi.mocked(apiClient.get).mockResolvedValue({ teams: [team({ has_limit: false, percent_used: 0 })] });
     renderWithProviders(<MyUsagePage />);
     expect(await screen.findByText(/no tiene un límite de alta velocidad definido/)).toBeInTheDocument();
     expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
   });
 
-  it("muestra '< 0,01' para un consumo diminuto", async () => {
+  it("shows '< 0,01' for tiny usage, including a backend value rounded to 0", async () => {
     vi.mocked(apiClient.get).mockResolvedValue({ teams: [team({ models: [{ model: "gemma4", tokens_millions: 0.004 }] })] });
     renderWithProviders(<MyUsagePage />);
     expect(await screen.findByText(/< 0[.,]01 M tokens/)).toBeInTheDocument();
   });
 
-  it("no revienta si el team aún no consumió ningún modelo", async () => {
+  it("tolerates undefined, NaN and negative values without throwing or printing NaN", async () => {
+    vi.mocked(apiClient.get).mockResolvedValue({
+      teams: [
+        team({
+          percent_used: -50,
+          models: [
+            { model: "a-model", tokens_millions: undefined },
+            { model: "b-model", tokens_millions: Number.NaN },
+            { model: "c-model", tokens_millions: -3 },
+          ],
+        }),
+      ],
+    });
+    const { container } = renderWithProviders(<MyUsagePage />);
+    expect(await screen.findByText("Equipo Demo")).toBeInTheDocument();
+    expect(container).not.toHaveTextContent(/NaN|undefined/);
+    screen.getAllByRole("meter").forEach((m) => expect(Number(m.getAttribute("aria-valuenow"))).toBeGreaterThanOrEqual(0));
+    expect(Number(screen.getByRole("progressbar").getAttribute("aria-valuenow"))).toBeGreaterThanOrEqual(0);
+  });
+
+  it("shows '< 0,01' when the backend rounds a tiny positive usage to 0", async () => {
+    vi.mocked(apiClient.get).mockResolvedValue({ teams: [team({ models: [{ model: "gemma4", tokens_millions: 0 }] })] });
+    renderWithProviders(<MyUsagePage />);
+    expect(await screen.findByText(/< 0[.,]01 M tokens/)).toBeInTheDocument();
+  });
+
+  it("does not break when the team has not used any model yet", async () => {
     vi.mocked(apiClient.get).mockResolvedValue({ teams: [team({ percent_used: 0, models: [] })] });
     renderWithProviders(<MyUsagePage />);
     expect(await screen.findByText("Equipo Demo")).toBeInTheDocument();
