@@ -12,19 +12,17 @@ vi.mock("@/app/(dashboard)/hooks/useAuthorized", () => ({ default: vi.fn() }));
 
 const session = (over = {}) => ({ accessToken: "sk-session", userId: "ana", isLoading: false, isAuthorized: true, ...over });
 
-// Forma real de GET /quota/me (quota.py, report()): tope de créditos único por team + reparto por modelo.
+// Forma real de GET /quota/me (quota.py, report()): solo porcentaje de alta velocidad y millones de tokens por modelo.
 const team = (over = {}) => ({
   team_id: "t1",
   team_alias: "Equipo Demo",
   period_start: "2026-11-09",
   resets_on: "2026-12-09",
-  credits_used: 80,
-  credits_limit: 100,
-  credits_remaining: 20,
+  has_limit: true,
   percent_used: 80,
   models: [
-    { model: "deepseek-v4-pro-0813", credits_used: 60, share_percent: 75 },
-    { model: "glm5.3-flash", credits_used: 20, share_percent: 25 },
+    { model: "deepseek-v4-pro-0813", tokens_millions: 150.5 },
+    { model: "glm5.3-flash", tokens_millions: 50 },
   ],
   ...over,
 });
@@ -36,49 +34,56 @@ describe("MyUsagePage", () => {
     vi.mocked(useAuthorized).mockReturnValue(session() as never);
   });
 
-  it("consulta /quota/me con la sesión y muestra el tope del team y el reparto por modelo", async () => {
+  it("consulta /quota/me con la sesión y muestra el porcentaje y los millones de tokens por modelo", async () => {
     vi.mocked(apiClient.get).mockResolvedValue({ teams: [team()] });
     renderWithProviders(<MyUsagePage />);
 
     expect(await screen.findByText("Equipo Demo")).toBeInTheDocument();
     expect(apiClient.get).toHaveBeenCalledWith("/quota/me", { accessToken: "sk-session" });
-    expect(screen.getByText(/Cerca del tope · 80 %/)).toBeInTheDocument();
-    expect(screen.getByText(/Usados 80 de 100 · te quedan 20/)).toBeInTheDocument();
+    expect(screen.getByText(/Casi agotada · 80 %/)).toBeInTheDocument();
+    expect(screen.getByText(/Llevas el 80 % de tu alta velocidad/)).toBeInTheDocument();
     expect(screen.getAllByRole("progressbar")).toHaveLength(1);
     expect(screen.getByText("deepseek-v4-pro-0813")).toBeInTheDocument();
-    expect(screen.getByText(/60 créditos · 75 % del consumo/)).toBeInTheDocument();
+    expect(screen.getByText(/150[.,]5 M tokens/)).toBeInTheDocument();
+    expect(screen.getByText(/50 M tokens/)).toBeInTheDocument();
     expect(screen.getAllByRole("meter")).toHaveLength(2);
   });
 
-  it("marca el team como agotado al llegar al 100 %", async () => {
-    vi.mocked(apiClient.get).mockResolvedValue({
-      teams: [team({ credits_used: 100, credits_remaining: 0, percent_used: 100 })],
-    });
-    renderWithProviders(<MyUsagePage />);
-    expect(await screen.findByText(/Agotado · 100 %/)).toBeInTheDocument();
+  it("nunca habla de créditos, puntos ni del tope", async () => {
+    vi.mocked(apiClient.get).mockResolvedValue({ teams: [team()] });
+    const { container } = renderWithProviders(<MyUsagePage />);
+    await screen.findByText("Equipo Demo");
+    expect(container.textContent ?? "").not.toMatch(/crédit|punto|tope|testing|\b600\b|1\.?200/i);
   });
 
-  it("dice 'Disponible' con poco consumo", async () => {
-    vi.mocked(apiClient.get).mockResolvedValue({
-      teams: [team({ credits_used: 5, credits_remaining: 95, percent_used: 5 })],
-    });
+  it("al llegar al 100 % dice velocidad normal, no error", async () => {
+    vi.mocked(apiClient.get).mockResolvedValue({ teams: [team({ percent_used: 100 })] });
     renderWithProviders(<MyUsagePage />);
-    expect(await screen.findByText(/Disponible · 5 %/)).toBeInTheDocument();
+    expect(await screen.findByText(/Velocidad normal · 100 %/)).toBeInTheDocument();
+    expect(screen.getByText(/Tu alta velocidad se agotó/)).toBeInTheDocument();
   });
 
-  it("sin tope definido lo dice con texto y no dibuja la barra", async () => {
-    vi.mocked(apiClient.get).mockResolvedValue({
-      teams: [team({ credits_limit: 0, credits_remaining: 0, percent_used: 0 })],
-    });
+  it("dice 'Alta velocidad' con poco consumo", async () => {
+    vi.mocked(apiClient.get).mockResolvedValue({ teams: [team({ percent_used: 5 })] });
     renderWithProviders(<MyUsagePage />);
-    expect(await screen.findByText(/no tiene un tope de créditos definido/)).toBeInTheDocument();
+    expect(await screen.findByText(/Alta velocidad · 5 %/)).toBeInTheDocument();
+  });
+
+  it("sin límite lo dice con texto y no dibuja la barra", async () => {
+    vi.mocked(apiClient.get).mockResolvedValue({ teams: [team({ has_limit: false, percent_used: 0 })] });
+    renderWithProviders(<MyUsagePage />);
+    expect(await screen.findByText(/no tiene un límite de alta velocidad definido/)).toBeInTheDocument();
     expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
   });
 
+  it("muestra '< 0,01' para un consumo diminuto", async () => {
+    vi.mocked(apiClient.get).mockResolvedValue({ teams: [team({ models: [{ model: "gemma4", tokens_millions: 0.004 }] })] });
+    renderWithProviders(<MyUsagePage />);
+    expect(await screen.findByText(/< 0[.,]01 M tokens/)).toBeInTheDocument();
+  });
+
   it("no revienta si el team aún no consumió ningún modelo", async () => {
-    const valoresSinConsumo = { credits_used: 0, credits_remaining: 100, percent_used: 0, models: [] };
-    const sinConsumo = team(valoresSinConsumo);
-    vi.mocked(apiClient.get).mockResolvedValue({ teams: [sinConsumo] });
+    vi.mocked(apiClient.get).mockResolvedValue({ teams: [team({ percent_used: 0, models: [] })] });
     renderWithProviders(<MyUsagePage />);
     expect(await screen.findByText("Equipo Demo")).toBeInTheDocument();
     expect(screen.queryByRole("meter")).not.toBeInTheDocument();
