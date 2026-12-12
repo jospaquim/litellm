@@ -121,20 +121,20 @@ describe("MyUsagePage", () => {
     expect(screen.queryByRole("meter")).not.toBeInTheDocument();
   });
 
-  it("anuncia la carga con texto accesible", () => {
+  it("announces loading with accessible text", () => {
     vi.mocked(apiClient.get).mockReturnValue(new Promise(() => {}));
     renderWithProviders(<MyUsagePage />);
     expect(screen.getByRole("status")).toHaveTextContent("Cargando tu consumo");
   });
 
-  it("explica el 400 (sin team) y no muestra datos", async () => {
+  it("explains the 400 (no team) and shows no data", async () => {
     vi.mocked(apiClient.get).mockRejectedValue(new ApiError("sin team", 400, null));
     renderWithProviders(<MyUsagePage />);
     expect(await screen.findByText(/No perteneces a ningún team/)).toBeInTheDocument();
     expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
   });
 
-  it("muestra el código en otros errores HTTP", async () => {
+  it("shows the status code on other HTTP errors", async () => {
     vi.mocked(apiClient.get).mockRejectedValue(new ApiError("boom", 500, null));
     renderWithProviders(<MyUsagePage />);
     // el hook reintenta una vez los errores 5xx (con espera), así que el mensaje tarda más que en el 400
@@ -142,13 +142,13 @@ describe("MyUsagePage", () => {
     expect(apiClient.get).toHaveBeenCalledTimes(2);
   });
 
-  it("no consulta sin sesión y no mezcla datos de otro usuario", async () => {
+  it("does not query without a session and does not mix data from another user", async () => {
     vi.mocked(useAuthorized).mockReturnValue(session({ accessToken: null, userId: null, isAuthorized: false }) as never);
     renderWithProviders(<MyUsagePage />);
     expect(apiClient.get).not.toHaveBeenCalled();
   });
 
-  it("al cambiar de usuario pide los datos de nuevo en vez de reutilizar los anteriores", async () => {
+  it("refetches when the user changes instead of reusing the previous data", async () => {
     vi.mocked(apiClient.get).mockResolvedValueOnce({ teams: [team({ team_alias: "Equipo de Ana" })] });
     const { rerender } = renderWithProviders(<MyUsagePage />);
     expect(await screen.findByText("Equipo de Ana")).toBeInTheDocument();
